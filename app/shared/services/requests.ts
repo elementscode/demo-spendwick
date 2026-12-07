@@ -1,12 +1,12 @@
 import {
   sql,
-  tx,
   redirect,
   Channel,
   File,
   ForbiddenError,
   NotFoundError,
   ValidationError,
+  db,
 } from "@elements/app";
 import {
   Approval,
@@ -74,7 +74,7 @@ export function loadBudget(departmentId: string, at: Date = new Date()): Budget 
   let start = quarterStart(at);
   let end = new Date(start.getFullYear(), start.getMonth() + 3, 1);
 
-  let row = sql<Omit<Budget, "quarter" | "remainingCents">>(`
+  let row = db.query<Omit<Budget, "quarter" | "remainingCents">>`
     select
       d.id as departmentId,
       d.name as departmentName,
@@ -88,7 +88,7 @@ export function loadBudget(departmentId: string, at: Date = new Date()): Budget 
       and r.submittedAt < ${end}
     where d.id = ${departmentId}
     group by d.id
-  `).firstOrThrow(new NotFoundError("department not found"));
+  `.firstOrThrow(new NotFoundError("department not found"));
 
   return {
     ...row,
@@ -97,7 +97,7 @@ export function loadBudget(departmentId: string, at: Date = new Date()): Budget 
   };
 }
 
-const ROW_COLUMNS = sql.raw(`
+const ROW_COLUMNS = sql`
   r.id,
   r.number,
   r.item,
@@ -120,10 +120,10 @@ const ROW_COLUMNS = sql.raw(`
       and a.status = 'pending'
     limit 1
   ) as pendingStep
-`);
+`;
 
 export function loadRows(user: CurrentUser): RequestRow[] {
-  return sql<RequestRow>(`
+  return db.query<RequestRow>`
     select ${ROW_COLUMNS}
     from requests r
     join departments d on d.id = r.departmentId
@@ -133,12 +133,12 @@ export function loadRows(user: CurrentUser): RequestRow[] {
       or r.requesterId = ${user.id}
       or (r.departmentId = ${user.headOfId} and r.status <> 'draft')
     order by r.number desc
-  `).all();
+  `.all();
 }
 
 // Requests whose current step is waiting on this user.
 export function loadInbox(user: CurrentUser): RequestRow[] {
-  return sql<RequestRow>(`
+  return db.query<RequestRow>`
     select ${ROW_COLUMNS}
     from requests r
     join departments d on d.id = r.departmentId
@@ -154,7 +154,7 @@ export function loadInbox(user: CurrentUser): RequestRow[] {
         or (a.step = 'finance' and ${user.role === "finance"})
       )
     order by r.submittedAt
-  `).all();
+  `.all();
 }
 
 export function loadRequestsPage(user: CurrentUser): RequestsPage {
@@ -168,7 +168,7 @@ export function loadRequestsPage(user: CurrentUser): RequestsPage {
 }
 
 function loadCore(id: string): RequestCore {
-  return sql<RequestCore>(`
+  return db.query<RequestCore>`
     select
       id,
       number,
@@ -179,7 +179,7 @@ function loadCore(id: string): RequestCore {
       submittedAt
     from requests
     where id = ${id}
-  `).firstOrThrow(new NotFoundError("request not found"));
+  `.firstOrThrow(new NotFoundError("request not found"));
 }
 
 export function canView(user: CurrentUser, r: RequestCore): boolean {
@@ -200,15 +200,15 @@ export function viewable(user: CurrentUser, id: string): RequestCore {
 }
 
 function headOf(departmentId: string): string | null {
-  return sql<{ headId: string | null }>(`
+  return db.query<{ headId: string | null }>`
     select headId
     from departments
     where id = ${departmentId}
-  `).firstOrThrow(new NotFoundError("department not found")).headId;
+  `.firstOrThrow(new NotFoundError("department not found")).headId;
 }
 
 function loadApprovals(requestId: string): Approval[] {
-  return sql<Approval>(`
+  return db.query<Approval>`
     select
       a.id,
       a.step,
@@ -222,20 +222,20 @@ function loadApprovals(requestId: string): Approval[] {
     left join users u on u.id = a.approverId
     where a.requestId = ${requestId}
     order by a.position
-  `).all();
+  `.all();
 }
 
 // A draft has no chain yet. Show who it will go to, so the requester knows
 // before they submit.
 function previewChain(r: RequestCore): Approval[] {
-  let dept = sql<{ headId: string | null; headName: string | null }>(`
+  let dept = db.query<{ headId: string | null; headName: string | null }>`
     select
       d.headId,
       u.name as headName
     from departments d
     left join users u on u.id = d.headId
     where d.id = ${r.departmentId}
-  `).firstOrThrow();
+  `.firstOrThrow();
 
   let skipHead = !dept.headId || dept.headId === r.requesterId;
   let chain: Approval[] = [{
@@ -272,11 +272,11 @@ function skipReason(headId: string | null): string {
 export function loadDetail(user: CurrentUser, id: string): RequestDetail {
   let core = viewable(user, id);
 
-  let row = sql<RequestRow & {
+  let row = db.query<RequestRow & {
     reason: string;
     quoteName: string | null;
     quoteSize: number | null;
-  }>(`
+  }>`
     select
       ${ROW_COLUMNS},
       r.reason,
@@ -286,9 +286,9 @@ export function loadDetail(user: CurrentUser, id: string): RequestDetail {
     join departments d on d.id = r.departmentId
     join users u on u.id = r.requesterId
     where r.id = ${id}
-  `).firstOrThrow();
+  `.firstOrThrow();
 
-  let events = sql<RequestEvent>(`
+  let events = db.query<RequestEvent>`
     select
       e.id,
       u.name as actorName,
@@ -304,7 +304,7 @@ export function loadDetail(user: CurrentUser, id: string): RequestDetail {
     order by
       e.createdAt,
       e.id
-  `).all();
+  `.all();
 
   let approvals = core.status === "draft" ? previewChain(core) : loadApprovals(id);
   let mine = core.requesterId === user.id;
@@ -343,7 +343,7 @@ function logEvent(
   toStatus: Status | null,
   comment: string,
 ) {
-  sql(`
+  db.query`
     insert into requestEvents (
       requestId,
       actorId,
@@ -361,19 +361,19 @@ function logEvent(
       ${toStatus},
       ${comment}
     )
-  `);
+  `;
 }
 
 function setStatus(id: string, status: Status) {
-  sql(`
+  db.query`
     update requests
     set status = ${status}
     where id = ${id}
-  `);
+  `;
 }
 
 function insertApproval(requestId: string, step: Step, position: number, status: string, approverId: string | null, comment: string) {
-  sql(`
+  db.query`
     insert into approvals (
       requestId,
       step,
@@ -389,7 +389,7 @@ function insertApproval(requestId: string, step: Step, position: number, status:
       ${approverId},
       ${comment}
     )
-  `);
+  `;
 }
 
 // Builds the chain for a request being submitted and returns the step that
@@ -417,13 +417,13 @@ function submitInTx(user: CurrentUser, r: RequestCore) {
     throw new ValidationError("this request has already been submitted");
   }
 
-  sql(`
+  db.query`
     update requests
     set
       status = 'submitted',
       submittedAt = now()
     where id = ${r.id}
-  `);
+  `;
 
   logEvent(r.id, user.id, "submitted", null, "draft", "submitted", "");
 
@@ -457,11 +457,11 @@ function validate(form: RequestForm): { amountCents: number } {
     errors.category = ["pick a category"];
   }
 
-  let dept = sql(`
+  let dept = db.query`
     select 1
     from departments
     where id = ${form.departmentId || null}
-  `).empty();
+  `.empty();
 
   if (dept) {
     errors.departmentId = ["pick a department"];
@@ -487,7 +487,7 @@ export function saveRequestAs(user: CurrentUser, form: RequestForm, submit: bool
   let { amountCents } = validate(form);
   let quote: File | undefined = form.quote[0];
 
-  let id = tx(() => {
+  let id = db.tx(() => {
     let id = form.id;
 
     if (id) {
@@ -496,7 +496,7 @@ export function saveRequestAs(user: CurrentUser, form: RequestForm, submit: bool
         throw new ForbiddenError("only a draft can be edited, by its requester");
       }
 
-      sql(`
+      db.query`
         update requests
         set
           item = ${form.item.trim()},
@@ -506,11 +506,11 @@ export function saveRequestAs(user: CurrentUser, form: RequestForm, submit: bool
           category = ${form.category},
           reason = ${form.reason.trim()}
         where id = ${id}
-      `);
+      `;
 
       logEvent(id, user.id, "edited", null, null, null, "");
     } else {
-      id = sql<{ id: string }>(`
+      id = db.query<{ id: string }>`
         insert into requests (
           requesterId,
           departmentId,
@@ -529,13 +529,13 @@ export function saveRequestAs(user: CurrentUser, form: RequestForm, submit: bool
           ${form.reason.trim()}
         )
         returning id
-      `).firstOrThrow().id;
+      `.firstOrThrow().id;
 
       logEvent(id, user.id, "created", null, null, "draft", "");
     }
 
     if (quote) {
-      sql(`
+      db.query`
         update requests
         set
           quoteName = ${quote.name},
@@ -543,7 +543,7 @@ export function saveRequestAs(user: CurrentUser, form: RequestForm, submit: bool
           quoteSize = ${quote.size},
           quoteData = ${quote.data}
         where id = ${id}
-      `);
+      `;
     }
 
     if (submit) {
@@ -568,20 +568,20 @@ export function decideAs(user: CurrentUser, id: string, decision: "approved" | "
     throw new ValidationError({ comment: ["say why you are rejecting it"] });
   }
 
-  let r = tx(() => {
+  let r = db.tx(() => {
     let r = viewable(user, id);
-    sql(`
+    db.query`
       select id
       from requests
       where id = ${id}
       for update
-    `);
+    `;
 
     if (r.status !== "submitted") {
       throw new ValidationError("this request is not waiting on a decision");
     }
 
-    let pending = sql<{ id: string; step: Step }>(`
+    let pending = db.query<{ id: string; step: Step }>`
       select
         id,
         step
@@ -589,13 +589,13 @@ export function decideAs(user: CurrentUser, id: string, decision: "approved" | "
       where
         requestId = ${id}
         and status = 'pending'
-    `).firstOrThrow(new ValidationError("this request is not waiting on a decision"));
+    `.firstOrThrow(new ValidationError("this request is not waiting on a decision"));
 
     if (r.requesterId === user.id || !canDecide(user, pending.step, r.departmentId)) {
       throw new ForbiddenError("this step is not yours to decide");
     }
 
-    sql(`
+    db.query`
       update approvals
       set
         status = ${decision},
@@ -603,9 +603,9 @@ export function decideAs(user: CurrentUser, id: string, decision: "approved" | "
         comment = ${text},
         decidedAt = now()
       where id = ${pending.id}
-    `);
+    `;
 
-    let next = decision === "approved" ? sql<{ id: string; step: Step }>(`
+    let next = decision === "approved" ? db.query<{ id: string; step: Step }>`
       select
         id,
         step
@@ -615,25 +615,25 @@ export function decideAs(user: CurrentUser, id: string, decision: "approved" | "
         and status = 'waiting'
       order by position
       limit 1
-    `).first() : undefined;
+    `.first() : undefined;
 
     if (decision === "rejected") {
-      sql(`
+      db.query`
         update approvals
         set status = 'skipped'
         where
           requestId = ${id}
           and status = 'waiting'
-      `);
+      `;
 
       setStatus(id, "rejected");
       logEvent(id, user.id, "rejected", pending.step, "submitted", "rejected", text);
     } else if (next) {
-      sql(`
+      db.query`
         update approvals
         set status = 'pending'
         where id = ${next.id}
-      `);
+      `;
 
       logEvent(id, user.id, "approved", pending.step, null, null, text);
       new RequestEmailJob({
@@ -667,7 +667,7 @@ export function decideAs(user: CurrentUser, id: string, decision: "approved" | "
 }
 
 export function advanceAs(user: CurrentUser, id: string, to: "ordered" | "received", comment: string) {
-  let r = tx(() => {
+  let r = db.tx(() => {
     let r = viewable(user, id);
 
     if (to === "ordered" && (user.role !== "finance" || r.status !== "approved")) {
@@ -738,7 +738,7 @@ export function saveRequest(form: RequestForm, submit: boolean) {
 /** @rpc */
 export function submitRequest(id: string): RequestDetail {
   let user = currentUser();
-  let r = tx(() => {
+  let r = db.tx(() => {
     let r = viewable(user, id);
     submitInTx(user, r);
 

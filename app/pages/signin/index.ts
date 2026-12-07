@@ -1,4 +1,4 @@
-import { Request, Response, redirect, session, sql } from "@elements/app";
+import { Request, Response, redirect, session, db } from "@elements/app";
 import signin, { DemoAccount } from "./template";
 
 export default function route(req: Request, res: Response) {
@@ -8,7 +8,7 @@ export default function route(req: Request, res: Response) {
   }
 
   // The seeded accounts, so a visitor can sign in without signing up.
-  let accounts = sql<DemoAccount>(`
+  let accounts = db.query<DemoAccount>`
     select
       u.email,
       u.name,
@@ -21,7 +21,7 @@ export default function route(req: Request, res: Response) {
       case u.role when 'finance' then 0 when 'head' then 1 else 2 end,
       d.name,
       u.name
-  `).all();
+  `.all();
 
   return new signin({ accounts });
 }

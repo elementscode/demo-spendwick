@@ -1,4 +1,4 @@
-import { ForbiddenError, Request, Response, sql } from "@elements/app";
+import { ForbiddenError, Request, Response, db } from "@elements/app";
 import { RequestForm } from "#app/shared/models";
 import { currentUser } from "#app/shared/services/auth";
 import { loadBudgets, loadDepartments } from "#app/shared/services/departments";
@@ -27,7 +27,7 @@ export default function route(req: Request, res: Response) {
       throw new ForbiddenError("only your own drafts can be edited");
     }
 
-    let row = sql<{
+    let row = db.query<{
       item: string;
       vendor: string;
       amountCents: number;
@@ -35,7 +35,7 @@ export default function route(req: Request, res: Response) {
       category: string;
       reason: string;
       quoteName: string | null;
-    }>(`
+    }>`
       select
         item,
         vendor,
@@ -46,7 +46,7 @@ export default function route(req: Request, res: Response) {
         quoteName
       from requests
       where id = ${core.id}
-    `).firstOrThrow();
+    `.firstOrThrow();
 
     form = {
       ...form,

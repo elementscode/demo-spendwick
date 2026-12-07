@@ -1,4 +1,4 @@
-import { Request, Response, sql } from "@elements/app";
+import { Request, Response, db } from "@elements/app";
 import { currentUser } from "#app/shared/services/auth";
 import { viewable } from "#app/shared/services/requests";
 
@@ -8,7 +8,7 @@ const INLINE = new Set(["application/pdf", "image/png", "image/jpeg", "image/web
 export default function serveQuote(req: Request, res: Response) {
   viewable(currentUser(), req.params.id);
 
-  let quote = sql<{ quoteName: string; quoteContentType: string; quoteData: Buffer }>(`
+  let quote = db.query<{ quoteName: string; quoteContentType: string; quoteData: Buffer }>`
     select
       quoteName,
       quoteContentType,
@@ -17,7 +17,7 @@ export default function serveQuote(req: Request, res: Response) {
     where
       id = ${req.params.id}
       and quoteData is not null
-  `).firstOrThrow();
+  `.firstOrThrow();
 
   let name = quote.quoteName.replace(/[^\w.\- ]+/g, "_");
 

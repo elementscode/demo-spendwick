@@ -1,4 +1,4 @@
-import { sql } from "@elements/app";
+import { db } from "@elements/app";
 import { FinanceSummary, RequestRow, SpendRow } from "#app/shared/models";
 import { requireFinance } from "#app/shared/services/auth";
 import { loadRows, quarterLabel, quarterStart } from "#app/shared/services/requests";
@@ -24,7 +24,7 @@ export function loadSummary(at: Date = new Date()): FinanceSummary {
   let start = quarterStart(at);
   let end = new Date(start.getFullYear(), start.getMonth() + 3, 1);
 
-  let byDepartment = sql<SpendRow>(`
+  let byDepartment = db.query<SpendRow>`
     select
       d.name as label,
       d.quarterlyBudgetCents as budgetCents,
@@ -37,9 +37,9 @@ export function loadSummary(at: Date = new Date()): FinanceSummary {
       and r.submittedAt < ${end}
     group by d.id
     order by d.name
-  `).all();
+  `.all();
 
-  let byCategory = sql<SpendRow>(`
+  let byCategory = db.query<SpendRow>`
     select
       r.category as label,
       0 as budgetCents,
@@ -54,9 +54,9 @@ export function loadSummary(at: Date = new Date()): FinanceSummary {
     order by
       committedCents desc,
       pendingCents desc
-  `).all();
+  `.all();
 
-  let awaiting = sql<{ n: number }>(`
+  let awaiting = db.query<{ n: number }>`
     select count(*)::int as n
     from approvals a
     join requests r on r.id = a.requestId
@@ -64,7 +64,7 @@ export function loadSummary(at: Date = new Date()): FinanceSummary {
       a.step = 'finance'
       and a.status = 'pending'
       and r.status = 'submitted'
-  `).firstOrThrow();
+  `.firstOrThrow();
 
   return {
     quarter: quarterLabel(start),
@@ -95,7 +95,7 @@ export function fetchFinancePage(): FinancePage {
 export function loadExport(status: string, departmentId: string, quarter: boolean): ExportRow[] {
   let start = quarterStart(new Date());
 
-  return sql<ExportRow>(`
+  return db.query<ExportRow>`
     select
       r.number,
       r.createdAt,
@@ -120,7 +120,7 @@ export function loadExport(status: string, departmentId: string, quarter: boolea
       and (${departmentId} = '' or r.departmentId::text = ${departmentId})
       and (not ${quarter} or r.submittedAt >= ${start})
     order by r.number
-  `).all();
+  `.all();
 }
 
 function cell(v: string | number | null): string {

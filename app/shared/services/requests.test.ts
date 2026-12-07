@@ -1,4 +1,4 @@
-import { File, test, equal, assert, sql, errorf } from "@elements/app";
+import { File, test, equal, assert, errorf, db } from "@elements/app";
 import { CurrentUser, RequestForm, RequestRow } from "#app/shared/models";
 import { loadUser } from "#app/shared/services/auth";
 import {
@@ -23,7 +23,7 @@ interface World {
 }
 
 function person(email: string, role: string, departmentId: string | null): string {
-  return sql<{ id: string }>(`
+  return db.query<{ id: string }>`
     insert into users (
       email,
       name,
@@ -38,11 +38,11 @@ function person(email: string, role: string, departmentId: string | null): strin
       'x'
     )
     returning id
-  `).firstOrThrow().id;
+  `.firstOrThrow().id;
 }
 
 function department(name: string, budgetCents: number): string {
-  return sql<{ id: string }>(`
+  return db.query<{ id: string }>`
     insert into departments (
       name,
       quarterlyBudgetCents
@@ -51,15 +51,15 @@ function department(name: string, budgetCents: number): string {
       ${budgetCents}
     )
     returning id
-  `).firstOrThrow().id;
+  `.firstOrThrow().id;
 }
 
 function setHead(deptId: string, userId: string) {
-  sql(`
+  db.query`
     update departments
     set headId = ${userId}
     where id = ${deptId}
-  `);
+  `;
 }
 
 // Department names and emails are unique, so a world never collides with the
@@ -112,11 +112,11 @@ function inWorld(w: World, rows: RequestRow[]): RequestRow[] {
 // The quarter the request was submitted in, so a test running across a
 // quarter boundary still reads the budget its rows landed in.
 function submittedAt(id: string): Date {
-  return sql<{ submittedAt: Date }>(`
+  return db.query<{ submittedAt: Date }>`
     select submittedAt
     from requests
     where id = ${id}
-  `).firstOrThrow().submittedAt;
+  `.firstOrThrow().submittedAt;
 }
 
 function chain(user: CurrentUser, id: string): string {

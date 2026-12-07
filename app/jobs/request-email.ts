@@ -1,4 +1,4 @@
-import { Job, email, sql } from "@elements/app";
+import { Job, email, db } from "@elements/app";
 import { Step, requestNumber } from "#app/shared/models";
 import NeedsApprovalEmail, { EmailRequest } from "#app/emails/needs-approval";
 import DecisionEmail from "#app/emails/decision";
@@ -23,7 +23,7 @@ export class RequestEmailJob extends Job<RequestEmailJobFields> {
 
   run() {
     let f = this.fields;
-    let request = sql<EmailRequest & { departmentId: string }>(`
+    let request = db.query<EmailRequest & { departmentId: string }>`
       select
         r.id,
         r.number,
@@ -40,7 +40,7 @@ export class RequestEmailJob extends Job<RequestEmailJobFields> {
       join departments d on d.id = r.departmentId
       join users u on u.id = r.requesterId
       where r.id = ${f.requestId}
-    `).first();
+    `.first();
 
     if (!request) {
       return;
@@ -84,18 +84,18 @@ export class RequestEmailJob extends Job<RequestEmailJobFields> {
 
 export function approverEmails(step: Step, departmentId: string): string[] {
   if (step === "finance") {
-    return sql<{ email: string }>(`
+    return db.query<{ email: string }>`
       select email
       from users
       where role = 'finance'
       order by email
-    `).all().map((u) => u.email);
+    `.all().map((u) => u.email);
   }
 
-  return sql<{ email: string }>(`
+  return db.query<{ email: string }>`
     select u.email
     from departments d
     join users u on u.id = d.headId
     where d.id = ${departmentId}
-  `).all().map((u) => u.email);
+  `.all().map((u) => u.email);
 }

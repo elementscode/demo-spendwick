@@ -1,8 +1,8 @@
-import { sql, session, AuthError, ForbiddenError } from "@elements/app";
+import { session, AuthError, ForbiddenError, db } from "@elements/app";
 import { CurrentUser } from "#app/shared/models";
 
 export function loadUser(userId: string): CurrentUser | undefined {
-  return sql<CurrentUser>(`
+  return db.query<CurrentUser>`
     select
       u.id,
       u.name,
@@ -14,7 +14,7 @@ export function loadUser(userId: string): CurrentUser | undefined {
     from users u
     left join departments d on d.id = u.departmentId
     where u.id = ${userId}
-  `).first();
+  `.first();
 }
 
 // Roles and headships change while people are signed in, so every check reads
@@ -56,7 +56,7 @@ export function signin(email: string, password: string) {
     throw new AuthError("enter your email and password");
   }
 
-  let user = sql<{ id: string; name: string }>(`
+  let user = db.query<{ id: string; name: string }>`
     select
       id,
       name
@@ -64,7 +64,7 @@ export function signin(email: string, password: string) {
     where
       email = ${address}
       and passwordHash = crypt(${password}, passwordHash)
-  `).firstOrThrow(new AuthError("invalid email or password"));
+  `.firstOrThrow(new AuthError("invalid email or password"));
 
   session.login({
     userId: user.id,

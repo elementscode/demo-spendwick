@@ -1,4 +1,4 @@
-import { sql, tx, ValidationError } from "@elements/app";
+import { ValidationError, db } from "@elements/app";
 import { Budget, Department, parseAmount } from "#app/shared/models";
 import { currentUser, requireFinance } from "#app/shared/services/auth";
 import { announce, loadBudget } from "#app/shared/services/requests";
@@ -19,7 +19,7 @@ export interface DepartmentForm {
 }
 
 export function loadDepartments(): Department[] {
-  return sql<Department>(`
+  return db.query<Department>`
     select
       d.id,
       d.name,
@@ -29,7 +29,7 @@ export function loadDepartments(): Department[] {
     from departments d
     left join users u on u.id = d.headId
     order by d.name
-  `).all();
+  `.all();
 }
 
 export function loadBudgets(): Budget[] {
@@ -37,7 +37,7 @@ export function loadBudgets(): Budget[] {
 }
 
 export function loadPeople(): Person[] {
-  return sql<Person>(`
+  return db.query<Person>`
     select
       id,
       name,
@@ -47,7 +47,7 @@ export function loadPeople(): Person[] {
     from users
     where role <> 'finance'
     order by name
-  `).all();
+  `.all();
 }
 
 /** @rpc */
@@ -79,13 +79,13 @@ export function saveDepartment(form: DepartmentForm): Department[] {
     errors.budget = ["enter a quarterly budget, like 25000"];
   }
 
-  let clash = sql(`
+  let clash = db.query`
     select 1
     from departments
     where
       lower(name) = lower(${name})
       and id <> ${form.id || "00000000-0000-0000-0000-000000000000"}
-  `).empty();
+  `.empty();
 
   if (!clash) {
     errors.name = ["another department already has that name"];
@@ -97,20 +97,20 @@ export function saveDepartment(form: DepartmentForm): Department[] {
 
   let headId = form.headId || null;
 
-  let id = tx(() => {
+  let id = db.tx(() => {
     let id = form.id;
 
     if (id) {
-      sql(`
+      db.query`
         update departments
         set
           name = ${name},
           quarterlyBudgetCents = ${cents},
           headId = ${headId}
         where id = ${id}
-      `);
+      `;
     } else {
-      id = sql<{ id: string }>(`
+      id = db.query<{ id: string }>`
         insert into departments (
           name,
           quarterlyBudgetCents,
@@ -121,35 +121,35 @@ export function saveDepartment(form: DepartmentForm): Department[] {
           ${headId}
         )
         returning id
-      `).firstOrThrow().id;
+      `.firstOrThrow().id;
     }
 
     if (headId) {
       // One person heads one department.
-      sql(`
+      db.query`
         update departments
         set headId = null
         where
           headId = ${headId}
           and id <> ${id}
-      `);
+      `;
 
-      sql(`
+      db.query`
         update users
         set
           role = 'head',
           departmentId = ${id}
         where id = ${headId}
-      `);
+      `;
     }
 
-    sql(`
+    db.query`
       update users
       set role = 'employee'
       where
         role = 'head'
         and not exists (select 1 from departments d where d.headId = users.id)
-    `);
+    `;
 
     return id;
   });
