@@ -1,12 +1,10 @@
 ![Purchase requests with budget approvals, built by Claude Code on Elements: a submitted request with its details, history, an approval chain waiting on finance, and a Sales budget panel warning that approval would go $610 over the quarter.](https://elements.dev/demos/01a113f7-bd6b-7e16-aa64-f1a0e4a2e7b9/poster?v=584ef3e9d46c)
 
-# Purchase requests with budget approvals, built by Claude Code on Elements
+# Build your own purchase approval app
 
-> Spendwick is a full-stack app built with Claude Code on Elements.
+This repo is a finished purchase approval app, built by Claude Code on Elements. One command runs your own copy. Use the app as it is, or ask Claude Code for the changes you want.
 
-Purchase requests with attached quotes, department head and finance approvals, live quarterly budgets that warn before overspending, decision emails and a finance spend view.
-
-Use this demo as inspiration, or as the starting point for your own app. Your agent creates a new app with this one as the scaffold, and you prompt it to add whatever features you want. The [demo page](https://elements.dev/demos/01a113f7-bd6b-7e16-aa64-f1a0e4a2e7b9) has the prompt that built this app.
+Purchase requests with attached quotes, department head and finance approvals, live quarterly budgets that warn before overspending, decision emails and a finance spend view. The [demo page](https://elements.dev/demos/01a113f7-bd6b-7e16-aa64-f1a0e4a2e7b9) has the prompt that built this app. The source is MIT licensed.
 
 ## Run it on your machine
 
